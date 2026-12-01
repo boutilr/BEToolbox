@@ -172,7 +172,7 @@ void CBearingDoc::OnCloseDocument()
 HRESULT CBearingDoc::WriteTheDocument(IStructuredSave* pStrSave)
 {
    const auto& specifiedG = m_criteria.SpecifiedElastomerShearModulus;
-   HRESULT hr = pStrSave->BeginUnit(_T("Bearing"), specifiedG ? 1.3 : 1.2);
+   HRESULT hr = pStrSave->BeginUnit(_T("Bearing"), specifiedG ? 1.4 : 1.2);
    if ( FAILED(hr) )
       return hr;
 
@@ -184,8 +184,9 @@ HRESULT CBearingDoc::WriteTheDocument(IStructuredSave* pStrSave)
    bool fixed_translation_y = m_bearing_loads.GetFixedTranslationY();
    Float64 length = m_bearing.GetLength();
    Float64 width = m_bearing.GetWidth();
-   Float64 Gmin = m_criteria.MinimumElastomerShearModulus;
-   Float64 Gmax = m_criteria.MaximumElastomerShearModulus;
+   // Older readers use these values directly in the bearing calculations.
+   Float64 Gmin = m_criteria.GetDesignMinimumElastomerShearModulus();
+   Float64 Gmax = m_criteria.GetDesignMaximumElastomerShearModulus();
    Float64 tlayer = m_bearing.GetIntermediateLayerThickness();
    Float64 tcover = m_bearing.GetCoverThickness();
    Float64 tshim = m_bearing.GetSteelShimThickness();
@@ -314,6 +315,14 @@ HRESULT CBearingDoc::WriteTheDocument(IStructuredSave* pStrSave)
    if (specifiedG)
    {
        hr = pStrSave->put_Property(_T("SpecifiedG"), CComVariant(*specifiedG));
+       if (FAILED(hr))
+           return hr;
+
+       hr = pStrSave->put_Property(_T("StoredGmin"), CComVariant(m_criteria.MinimumElastomerShearModulus));
+       if (FAILED(hr))
+           return hr;
+
+       hr = pStrSave->put_Property(_T("StoredGmax"), CComVariant(m_criteria.MaximumElastomerShearModulus));
        if (FAILED(hr))
            return hr;
    }
@@ -503,6 +512,19 @@ HRESULT CBearingDoc::LoadTheDocument(IStructuredLoad* pStrLoad)
         if (FAILED(hr))
             return hr;
         m_criteria.SpecifiedElastomerShearModulus = var.dblVal;
+    }
+
+    if (version >= 1.4)
+    {
+        hr = pStrLoad->get_Property(_T("StoredGmin"), &var);
+        if (FAILED(hr))
+            return hr;
+        m_criteria.MinimumElastomerShearModulus = var.dblVal;
+
+        hr = pStrLoad->get_Property(_T("StoredGmax"), &var);
+        if (FAILED(hr))
+            return hr;
+        m_criteria.MaximumElastomerShearModulus = var.dblVal;
     }
 
     m_bearing.SetShearModulusMinimum(m_criteria.GetDesignMinimumElastomerShearModulus());

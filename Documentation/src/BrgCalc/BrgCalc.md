@@ -11,6 +11,8 @@ For Method B, select **Use specified G (73 F)** and enter the specified elastome
 
 Older Method B files use their stored minimum and maximum values until you select **Use specified G (73 F)** and enter a value. For Method A, enter the minimum and maximum design values directly.
 
+Files saved with a specified modulus include the calculated range for earlier versions. If an earlier version saves the file, reopening it uses that range as stored minimum and maximum values.
+
 ## Design Report
 The design report includes the complete calculations leading to the results of the design. References to the AASHTO LRFD specification are included.
 
