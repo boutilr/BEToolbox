@@ -480,6 +480,12 @@
 #define IDC_TXDOT                       1668
 #define IDC_COVER_LIMIT_TAG             1748
 #define IDC_GIRDER                      1781
+#define IDC_BRG_USE_SPECIFIED_G         1800
+#define IDC_BRG_SPECIFIED_G             1801
+#define IDC_BRG_SPECIFIED_G_UNIT        1802
+#define IDC_BRG_DERIVED_G_MIN           1803
+#define IDC_BRG_DERIVED_G_MAX           1804
+#define IDC_BRG_STORED_G_RANGE          1805
 #define ID_REFRESH_REPORT               36864
 #define ID_HELP_ABOUTBETOOLBOX          36865
 #define ID_OPTIONS_AUTOSAVE             36871

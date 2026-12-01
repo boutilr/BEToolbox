@@ -129,13 +129,54 @@ void CBearingDialogBar::DoDataExchange(CDataExchange* pDX)
    }
 
 
-   DDX_UnitValueAndTag(pDX, IDC_SHEAR_MOD_MIN, IDC_SHEAR_MOD_MIN_UNIT, m_Gmin, pDispUnits->ModE);
-   DDV_GreaterThanZero(pDX, IDC_SHEAR_MOD_MIN, m_Gmin);
-   DDX_UnitValueAndTag(pDX, IDC_SHEAR_MOD_MAX, IDC_SHEAR_MOD_MAX_UNIT, m_Gmax, pDispUnits->ModE);
-   DDV_GreaterThanZero(pDX, IDC_SHEAR_MOD_MAX, m_Gmax);
-   if (m_method == 0)
+   const auto& modulusUnits = pDispUnits->ModE;
+   const bool methodB = m_method == static_cast<int>(WBFL::EngTools::BearingAnalysisMethod::MethodB);
+   bool useSpecifiedG = m_specifiedG.has_value();
+   DDX_Check_Bool(pDX, IDC_BRG_USE_SPECIFIED_G, useSpecifiedG);
+   auto specifiedG = m_specifiedG;
+   Float64 minimumG = m_Gmin;
+   Float64 maximumG = m_Gmax;
+
+   if (pDX->m_bSaveAndValidate)
    {
-       DDV_UnitValueLimitOrMore(pDX, IDC_SHEAR_MOD_MAX, m_Gmax, m_Gmin, pDispUnits->ModE);
+       if (methodB && useSpecifiedG)
+       {
+           Float64 value = 0.0;
+           DDX_UnitValue(pDX, IDC_BRG_SPECIFIED_G, value, modulusUnits);
+           if (!WBFL::EngTools::BearingProjectCriteria::IsSpecifiedElastomerShearModulusValid(value))
+           {
+               pDX->PrepareEditCtrl(IDC_BRG_SPECIFIED_G);
+               AfxMessageBox(_T("Enter a specified elastomer shear modulus within 0.080 to 0.175 ksi (80 to 175 psi) per LRFD 14.7.5.2."));
+               pDX->Fail();
+           }
+           specifiedG = value;
+       }
+       else if (methodB)
+       {
+           specifiedG.reset();
+       }
+   }
+   else
+   {
+       CString value;
+       if (specifiedG)
+       {
+           value.Format(_T("%.15g"), WBFL::Units::ConvertFromSysUnits(*specifiedG, modulusUnits.UnitOfMeasure));
+       }
+       DDX_Text(pDX, IDC_BRG_SPECIFIED_G, value);
+       DDX_Tag(pDX, IDC_BRG_SPECIFIED_G_UNIT, modulusUnits);
+   }
+
+   if (!pDX->m_bSaveAndValidate || !methodB)
+   {
+       DDX_UnitValueAndTag(pDX, IDC_SHEAR_MOD_MIN, IDC_SHEAR_MOD_MIN_UNIT, minimumG, modulusUnits);
+       DDV_GreaterThanZero(pDX, IDC_SHEAR_MOD_MIN, minimumG);
+       DDX_UnitValueAndTag(pDX, IDC_SHEAR_MOD_MAX, IDC_SHEAR_MOD_MAX_UNIT, maximumG, modulusUnits);
+       DDV_GreaterThanZero(pDX, IDC_SHEAR_MOD_MAX, maximumG);
+       if (!methodB)
+       {
+           DDV_UnitValueLimitOrMore(pDX, IDC_SHEAR_MOD_MAX, maximumG, minimumG, modulusUnits);
+       }
    }
    DDX_UnitValueAndTag(pDX, IDC_YIELD, IDC_YIELD_UNIT, m_Fy, pDispUnits->ModE);
    DDV_UnitValueZeroOrMore(pDX, IDC_YIELD, m_Fy, pDispUnits->ModE);
@@ -151,6 +192,69 @@ void CBearingDialogBar::DoDataExchange(CDataExchange* pDX)
    DDX_Check_Bool(pDX, IDC_FIXED_Y, m_fixed_y);
    DDX_Check_Bool(pDX, IDC_FIXED_X, m_fixed_x);
    DDX_Check_Bool(pDX, IDC_EXTERNAL_PLATES, m_ext_plates);
+
+   if (pDX->m_bSaveAndValidate)
+   {
+       m_specifiedG = specifiedG;
+       m_Gmin = minimumG;
+       m_Gmax = maximumG;
+   }
+   else
+   {
+       RefreshShearModulusControls();
+   }
+}
+
+void CBearingDialogBar::RefreshShearModulusControls()
+{
+   if (!m_modulusControlsReady)
+       return;
+
+   const bool methodB = IsDlgButtonChecked(IDC_METHOD_B) == BST_CHECKED;
+   const bool useSpecifiedG = methodB && IsDlgButtonChecked(IDC_BRG_USE_SPECIFIED_G) == BST_CHECKED;
+
+   GetDlgItem(IDC_BRG_USE_SPECIFIED_G)->EnableWindow(methodB);
+   GetDlgItem(IDC_BRG_SPECIFIED_G)->EnableWindow(useSpecifiedG);
+   SendDlgItemMessage(IDC_SHEAR_MOD_MIN, EM_SETREADONLY, methodB);
+   SendDlgItemMessage(IDC_SHEAR_MOD_MAX, EM_SETREADONLY, methodB);
+   GetDlgItem(IDC_BRG_STORED_G_RANGE)->ShowWindow(methodB && !useSpecifiedG ? SW_SHOW : SW_HIDE);
+   GetDlgItem(IDC_SHEAR_MOD_MIN)->ShowWindow(useSpecifiedG ? SW_HIDE : SW_SHOW);
+   GetDlgItem(IDC_SHEAR_MOD_MAX)->ShowWindow(useSpecifiedG ? SW_HIDE : SW_SHOW);
+   GetDlgItem(IDC_BRG_DERIVED_G_MIN)->ShowWindow(useSpecifiedG ? SW_SHOW : SW_HIDE);
+   GetDlgItem(IDC_BRG_DERIVED_G_MAX)->ShowWindow(useSpecifiedG ? SW_SHOW : SW_HIDE);
+
+   UpdateShearModulusPreview();
+}
+
+void CBearingDialogBar::UpdateShearModulusPreview()
+{
+   if (!m_modulusControlsReady || IsDlgButtonChecked(IDC_METHOD_B) != BST_CHECKED ||
+       IsDlgButtonChecked(IDC_BRG_USE_SPECIFIED_G) != BST_CHECKED)
+   {
+       return;
+   }
+
+   const auto& units = EAFGetApp()->GetDisplayUnits()->ModE;
+   CString text;
+   GetDlgItemText(IDC_BRG_SPECIFIED_G, text);
+   text.Trim();
+   TCHAR* end = nullptr;
+   const Float64 displayedG = _tcstod(text.GetString(), &end);
+   const Float64 specifiedG = WBFL::Units::ConvertToSysUnits(displayedG, units.UnitOfMeasure);
+
+   Float64 minimumG = Float64_Inf;
+   Float64 maximumG = Float64_Inf;
+   WBFL::EngTools::BearingProjectCriteria criteria;
+   if (!text.IsEmpty() && *end == 0 && criteria.IsSpecifiedElastomerShearModulusValid(specifiedG))
+   {
+       criteria.SpecifiedElastomerShearModulus = specifiedG;
+       minimumG = criteria.GetDesignMinimumElastomerShearModulus();
+       maximumG = criteria.GetDesignMaximumElastomerShearModulus();
+   }
+
+   CDataExchange display(this, FALSE);
+   DDX_UnitValue(&display, IDC_BRG_DERIVED_G_MIN, minimumG, units);
+   DDX_UnitValue(&display, IDC_BRG_DERIVED_G_MAX, maximumG, units);
 }
 
 
@@ -175,8 +279,9 @@ void CBearingDialogBar::SetBearingParameters(CBearingDialogBar& dlgBar,
     dlgBar.m_layer = brg.GetIntermediateLayerThickness();
     dlgBar.m_shim = brg.GetSteelShimThickness();
     dlgBar.m_n_layers = brg.GetNumIntLayers();
-    dlgBar.m_Gmin = brg.GetShearModulusMinimum();
-    dlgBar.m_Gmax = brg.GetShearModulusMaximum();
+    dlgBar.m_Gmin = brg_criteria.MinimumElastomerShearModulus;
+    dlgBar.m_Gmax = brg_criteria.MaximumElastomerShearModulus;
+    dlgBar.m_specifiedG = brg_criteria.SpecifiedElastomerShearModulus;
     dlgBar.m_Fy = brg.GetYieldStrength();
     dlgBar.m_Fth = brg.GetFatigueThreshold();
     dlgBar.m_DL = brg_loads.GetDeadLoad();
@@ -202,8 +307,11 @@ void CBearingDialogBar::SetBearing(
     brg_criteria.AnalysisMethod = static_cast<WBFL::EngTools::BearingAnalysisMethod>(m_method);
     brg.SetLength(m_length);
     brg.SetWidth(m_width);
-    brg.SetShearModulusMinimum(m_Gmin);
-    brg.SetShearModulusMaximum(m_Gmax);
+    brg_criteria.MinimumElastomerShearModulus = m_Gmin;
+    brg_criteria.MaximumElastomerShearModulus = m_Gmax;
+    brg_criteria.SpecifiedElastomerShearModulus = m_specifiedG;
+    brg.SetShearModulusMinimum(brg_criteria.GetDesignMinimumElastomerShearModulus());
+    brg.SetShearModulusMaximum(brg_criteria.GetDesignMaximumElastomerShearModulus());
     brg.SetIntermediateLayerThickness(m_layer);
     brg.SetCoverThickness(m_cover);
     brg.SetSteelShimThickness(m_shim);
@@ -251,6 +359,7 @@ BOOL CBearingDialogBar::Create(CWnd* pParentWnd, UINT nIDTemplate, UINT nStyle, 
    }
 
    pcbSpecification->SetCurSel(menuIdx);
+   m_modulusControlsReady = true;
 
    return TRUE;
 }

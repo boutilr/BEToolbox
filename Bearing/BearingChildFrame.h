@@ -49,11 +49,14 @@ protected:
 
 
    afx_msg void OnUpdate();
+   void ChangeUnits(WBFL::EAF::UnitMode units);
    afx_msg void OnUSUnits();
    afx_msg void OnSIUnits();
    afx_msg void OnSpecificationChanged();
    afx_msg void OnMethodA();
    afx_msg void OnMethodB();
+   afx_msg void OnShearModulusSourceChanged();
+   afx_msg void OnSpecifiedShearModulusChanged();
 
 
    afx_msg LRESULT OnCommandHelp(WPARAM, LPARAM lParam);

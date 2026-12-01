@@ -44,6 +44,8 @@ BEGIN_MESSAGE_MAP(CBearingChildFrame, CEAFChildFrame)
     ON_CBN_SELCHANGE(IDC_SPECIFICATION2, OnSpecificationChanged)
     ON_BN_CLICKED(IDC_METHOD_A, OnMethodA)
     ON_BN_CLICKED(IDC_METHOD_B, OnMethodB)
+    ON_BN_CLICKED(IDC_BRG_USE_SPECIFIED_G, OnShearModulusSourceChanged)
+    ON_EN_CHANGE(IDC_BRG_SPECIFIED_G, OnSpecifiedShearModulusChanged)
     ON_BN_CLICKED(IDC_US, OnUSUnits)
     ON_BN_CLICKED(IDC_SI, OnSIUnits)
 END_MESSAGE_MAP()
@@ -112,7 +114,8 @@ int CBearingChildFrame::OnCreate(LPCREATESTRUCT lpCreateStruct)
 
 void CBearingChildFrame::OnUpdate()
 {
-   m_DlgBar.UpdateData(TRUE);
+   if (!m_DlgBar.UpdateData(TRUE))
+       return;
 
    CBearingDoc* pDoc = (CBearingDoc*)GetActiveDocument();
    if ( pDoc )
@@ -133,18 +136,24 @@ void CBearingChildFrame::OnUpdate()
 
 void CBearingChildFrame::OnUSUnits()
 {
-    ASSERT(m_DlgBar.IsDlgButtonChecked(IDC_US) == TRUE);
-    m_DlgBar.UpdateData(TRUE);
-    SetUnitsMode(WBFL::EAF::UnitMode::US);
-    m_DlgBar.UpdateData(FALSE);
-    OnUpdate();
+    ChangeUnits(WBFL::EAF::UnitMode::US);
 }
 
 void CBearingChildFrame::OnSIUnits()
 {
-    ASSERT(m_DlgBar.IsDlgButtonChecked(IDC_SI) == TRUE);
-    m_DlgBar.UpdateData(TRUE);
-    SetUnitsMode(WBFL::EAF::UnitMode::SI);
+    ChangeUnits(WBFL::EAF::UnitMode::SI);
+}
+
+void CBearingChildFrame::ChangeUnits(WBFL::EAF::UnitMode units)
+{
+    if (!m_DlgBar.UpdateData(TRUE))
+    {
+        const bool us = EAFGetApp()->GetUnitsMode() == WBFL::EAF::UnitMode::US;
+        m_DlgBar.CheckRadioButton(IDC_US, IDC_SI, us ? IDC_US : IDC_SI);
+        return;
+    }
+
+    SetUnitsMode(units);
     m_DlgBar.UpdateData(FALSE);
     OnUpdate();
 }
@@ -158,12 +167,6 @@ void CBearingChildFrame::SetUnitsMode(WBFL::EAF::UnitMode um)
 
 void CBearingChildFrame::MethodAControls(int s)
 {
-    CWnd* w_gmax_text = m_DlgBar.GetDlgItem(IDC_GMAX_TEXT2);
-    w_gmax_text->ShowWindow(s);
-    CWnd* w_gmax_window = m_DlgBar.GetDlgItem(IDC_GMAX_WINDOW);
-    w_gmax_window->ShowWindow(s);
-    CWnd* w_gmax_unit = m_DlgBar.GetDlgItem(IDC_SHEAR_MOD_MAX_UNIT);
-    w_gmax_unit->ShowWindow(s);
     CWnd* w_xrot_text = m_DlgBar.GetDlgItem(IDC_X_ROT_TEXT);
     w_xrot_text->ShowWindow(s);
     CWnd* w_xrot_window = m_DlgBar.GetDlgItem(IDC_ROT_X);
@@ -176,8 +179,6 @@ void CBearingChildFrame::MethodAControls(int s)
     w_fixed_x->ShowWindow(s);
     CWnd* w_fixed_y = m_DlgBar.GetDlgItem(IDC_FIXED_Y);
     w_fixed_y->ShowWindow(s);
-    CWnd* design_prop_group = m_DlgBar.GetDlgItem(IDC_DESIGN_PROP_A2);
-    design_prop_group->ShowWindow(s);
 }
 
 
@@ -198,10 +199,18 @@ void CBearingChildFrame::MethodBControls(int s)
     w_fixed_x->ShowWindow(s);
     CWnd* w_fixed_y = m_DlgBar.GetDlgItem(IDC_FIXED_Y);
     w_fixed_y->ShowWindow(s);
-    CWnd* design_prop_group = m_DlgBar.GetDlgItem(IDC_DESIGN_PROP_B);
-    design_prop_group->ShowWindow(s);
     CWnd* use_plates = m_DlgBar.GetDlgItem(IDC_EXTERNAL_PLATES);
     use_plates->ShowWindow(s);
+}
+
+void CBearingChildFrame::OnShearModulusSourceChanged()
+{
+    m_DlgBar.RefreshShearModulusControls();
+}
+
+void CBearingChildFrame::OnSpecifiedShearModulusChanged()
+{
+    m_DlgBar.UpdateShearModulusPreview();
 }
 
 void CBearingChildFrame::OnSpecificationChanged()
@@ -214,6 +223,7 @@ void CBearingChildFrame::OnMethodA()
 {
     CBearingChildFrame::MethodAControls(SW_SHOW);
     CBearingChildFrame::MethodBControls(SW_HIDE);
+    m_DlgBar.RefreshShearModulusControls();
     CBearingChildFrame::OnUpdate();
 }
 
@@ -221,6 +231,7 @@ void CBearingChildFrame::OnMethodB()
 {
     CBearingChildFrame::MethodAControls(SW_HIDE);
     CBearingChildFrame::MethodBControls(SW_SHOW);
+    m_DlgBar.RefreshShearModulusControls();
     CBearingChildFrame::OnUpdate();
 }
 

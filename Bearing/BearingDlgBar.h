@@ -26,6 +26,7 @@
 #include <EngTools\BearingCalculator.h>
 #include "BearingDoc.h"
 #include <MfcTools\MetaFileStatic.h>
+#include <optional>
 
 
 
@@ -61,6 +62,8 @@ private:
 	IndexType m_n_layers;
 	Float64 m_Gmin;
 	Float64 m_Gmax;
+	std::optional<Float64> m_specifiedG;
+	bool m_modulusControlsReady = false;
 	Float64 m_Fy;
 	Float64 m_Fth;
 	Float64 m_DL;
@@ -88,5 +91,7 @@ protected:
 
 public:
    virtual BOOL Create(CWnd* pParentWnd, UINT nIDTemplate, UINT nStyle, UINT nID) override;
+   void RefreshShearModulusControls();
+   void UpdateShearModulusPreview();
 
 };

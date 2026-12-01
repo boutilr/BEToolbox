@@ -133,11 +133,14 @@ BOOL CBearingDoc::Init()
    m_criteria.SetSpecification(WBFL::LRFD::BDSManager::GetLatestEdition());
 
    m_criteria.AnalysisMethod = BearingAnalysisMethod::MethodB;
+   m_criteria.SpecifiedElastomerShearModulus = WBFL::Units::ConvertToSysUnits(165, WBFL::Units::Measure::PSI);
+   m_criteria.MinimumElastomerShearModulus = WBFL::Units::ConvertToSysUnits(140, WBFL::Units::Measure::PSI);
+   m_criteria.MaximumElastomerShearModulus = WBFL::Units::ConvertToSysUnits(190, WBFL::Units::Measure::PSI);
 
    m_bearing.SetLength(WBFL::Units::ConvertToSysUnits(11.0, WBFL::Units::Measure::Inch));
    m_bearing.SetWidth(WBFL::Units::ConvertToSysUnits(27.0, WBFL::Units::Measure::Inch));
-   m_bearing.SetShearModulusMinimum(WBFL::Units::ConvertToSysUnits(140, WBFL::Units::Measure::PSI));
-   m_bearing.SetShearModulusMaximum(WBFL::Units::ConvertToSysUnits(190, WBFL::Units::Measure::PSI));
+   m_bearing.SetShearModulusMinimum(m_criteria.GetDesignMinimumElastomerShearModulus());
+   m_bearing.SetShearModulusMaximum(m_criteria.GetDesignMaximumElastomerShearModulus());
    m_bearing.SetIntermediateLayerThickness(WBFL::Units::ConvertToSysUnits(0.5, WBFL::Units::Measure::Inch));
    m_bearing.SetCoverThickness(WBFL::Units::ConvertToSysUnits(0.25, WBFL::Units::Measure::Inch));
    m_bearing.SetSteelShimThickness(WBFL::Units::ConvertToSysUnits(0.0747, WBFL::Units::Measure::Inch));
@@ -168,7 +171,8 @@ void CBearingDoc::OnCloseDocument()
 
 HRESULT CBearingDoc::WriteTheDocument(IStructuredSave* pStrSave)
 {
-   HRESULT hr = pStrSave->BeginUnit(_T("Bearing"),1.2);
+   const auto& specifiedG = m_criteria.SpecifiedElastomerShearModulus;
+   HRESULT hr = pStrSave->BeginUnit(_T("Bearing"), specifiedG ? 1.3 : 1.2);
    if ( FAILED(hr) )
       return hr;
 
@@ -180,8 +184,8 @@ HRESULT CBearingDoc::WriteTheDocument(IStructuredSave* pStrSave)
    bool fixed_translation_y = m_bearing_loads.GetFixedTranslationY();
    Float64 length = m_bearing.GetLength();
    Float64 width = m_bearing.GetWidth();
-   Float64 Gmin = m_bearing.GetShearModulusMinimum();
-   Float64 Gmax = m_bearing.GetShearModulusMaximum();
+   Float64 Gmin = m_criteria.MinimumElastomerShearModulus;
+   Float64 Gmax = m_criteria.MaximumElastomerShearModulus;
    Float64 tlayer = m_bearing.GetIntermediateLayerThickness();
    Float64 tcover = m_bearing.GetCoverThickness();
    Float64 tshim = m_bearing.GetSteelShimThickness();
@@ -307,6 +311,13 @@ HRESULT CBearingDoc::WriteTheDocument(IStructuredSave* pStrSave)
        return hr;
 
 
+   if (specifiedG)
+   {
+       hr = pStrSave->put_Property(_T("SpecifiedG"), CComVariant(*specifiedG));
+       if (FAILED(hr))
+           return hr;
+   }
+
    hr = pStrSave->EndUnit();
    if (FAILED(hr))
        return hr;
@@ -401,12 +412,12 @@ HRESULT CBearingDoc::LoadTheDocument(IStructuredLoad* pStrLoad)
     hr = pStrLoad->get_Property(_T("Gmin"), &var);
     if (FAILED(hr))
         return hr;
-    m_bearing.SetShearModulusMinimum(var.dblVal);
+    m_criteria.MinimumElastomerShearModulus = var.dblVal;
 
     hr = pStrLoad->get_Property(_T("Gmax"), &var);
     if (FAILED(hr))
         return hr;
-    m_bearing.SetShearModulusMaximum(var.dblVal);
+    m_criteria.MaximumElastomerShearModulus = var.dblVal;
 
     hr = pStrLoad->get_Property(_T("tlayer"), &var);
     if (FAILED(hr))
@@ -484,6 +495,18 @@ HRESULT CBearingDoc::LoadTheDocument(IStructuredLoad* pStrLoad)
     if (FAILED(hr))
         return hr;
     m_bearing_loads.SetShearDeformation(var.dblVal);
+
+    m_criteria.SpecifiedElastomerShearModulus.reset();
+    if (version >= 1.3)
+    {
+        hr = pStrLoad->get_Property(_T("SpecifiedG"), &var);
+        if (FAILED(hr))
+            return hr;
+        m_criteria.SpecifiedElastomerShearModulus = var.dblVal;
+    }
+
+    m_bearing.SetShearModulusMinimum(m_criteria.GetDesignMinimumElastomerShearModulus());
+    m_bearing.SetShearModulusMaximum(m_criteria.GetDesignMaximumElastomerShearModulus());
 
     hr = pStrLoad->EndUnit(); // Bearing
     if (FAILED(hr))
