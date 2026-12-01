@@ -128,7 +128,6 @@ void CBearingRptView::OnInitialUpdate()
 
 
    m_pFrame = (CBearingChildFrame*)GetParentFrame();
-   m_pFrame->UpdateData(FALSE);
 
 
    const auto brg{ pDoc->GetBearing() };
